@@ -43,7 +43,7 @@ function fakeBillingo(over: { doc?: Record<string, unknown> } = {}) {
     let body: unknown = { ok: true };
     if (method === "GET" && /^\/partners\/\d+$/.test(path)) body = PARTNER;
     else if (method === "GET" && /^\/documents\/\d+$/.test(path)) body = over.doc ?? DOC;
-    else if (method === "GET" && /^\/(products|spending|bank-accounts)\/\d+$/.test(path)) body = { name: "Teszt tétel" };
+    else if (method === "GET" && /^\/(products|spendings|bank-accounts)\/\d+$/.test(path)) body = { name: "Teszt tétel" };
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   return { client: new BillingoClient("test-key", fetchImpl), calls, writes: () => calls.filter((c) => c.method !== "GET") };

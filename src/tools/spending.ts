@@ -16,6 +16,28 @@ const SpendingItemSchema = z.object({
   account_number: z.string().optional().describe("Főkönyvi szám"),
 });
 
+/** The date a spending's date filter reads (Billingo API v3, components.schemas.DateType). */
+export const SPENDING_DATE_TYPES = ["fulfillment_date", "due_date", "invoice_date"] as const;
+/** components.schemas.PaymentStatusSpending. */
+export const SPENDING_PAYMENT_STATUSES = ["all", "paid", "unpaid"] as const;
+/** components.schemas.Category. */
+export const SPENDING_CATEGORIES = ["advertisement", "development", "other", "overheads", "service", "stock", "tangible_assets"] as const;
+
+/**
+ * list_spending's input as the query of GET /spendings. The API names the range `start_date` / `end_date` and takes
+ * the date it applies to in `spending_date`; the category filter is `categories`. A range with no date chosen filters
+ * on the fulfillment date, so the filter never depends on an unstated default of the API.
+ */
+export function spendingListQuery(params: Record<string, unknown>): Record<string, string | number | boolean | undefined> {
+  const { spending_date_from, spending_date_to, category, ...rest } = params;
+  const query = { ...rest } as Record<string, string | number | boolean | undefined>;
+  if (spending_date_from) query.start_date = String(spending_date_from);
+  if (spending_date_to) query.end_date = String(spending_date_to);
+  if ((spending_date_from || spending_date_to) && !query.spending_date) query.spending_date = "fulfillment_date";
+  if (category) query.categories = String(category);
+  return query;
+}
+
 export function registerSpendingTools(
   server: McpServer,
   client: BillingoClient,
@@ -28,16 +50,17 @@ export function registerSpendingTools(
       inputSchema: z.object({
         page: z.number().default(1).describe("Oldalszám"),
         per_page: z.number().default(25).describe("Elemek száma oldalanként"),
-        spending_date_from: z.string().optional().describe("Kezdő dátum (YYYY-MM-DD)"),
-        spending_date_to: z.string().optional().describe("Vég dátum (YYYY-MM-DD)"),
-        payment_status: z.enum(["paid", "outstanding", "expired"]).optional().describe("Fizetési státusz"),
-        category: z.string().optional().describe("Kategória szűrő"),
+        spending_date_from: z.string().optional().describe("Kezdő dátum (YYYY-MM-DD), a spending_date szerinti dátumra"),
+        spending_date_to: z.string().optional().describe("Vég dátum (YYYY-MM-DD), a spending_date szerinti dátumra"),
+        spending_date: z.enum(SPENDING_DATE_TYPES).optional().describe("Melyik dátumra szűr a tartomány: teljesítés (alapértelmezett), fizetési határidő vagy számla kelte"),
+        payment_status: z.enum(SPENDING_PAYMENT_STATUSES).optional().describe("Fizetési státusz"),
+        category: z.enum(SPENDING_CATEGORIES).optional().describe("Kategória szűrő"),
         q: z.string().optional().describe("Keresés"),
       }),
       annotations: { title: "List Spending", readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async (params: Record<string, unknown>) => {
-      const result = await client.get("/spending", params as Record<string, string | number | boolean | undefined>);
+      const result = await client.get("/spendings", spendingListQuery(params));
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
@@ -52,7 +75,7 @@ export function registerSpendingTools(
       annotations: { title: "Get Spending", readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async ({ spending_id }: { spending_id: number }) => {
-      const result = await client.get(`/spending/${spending_id}`);
+      const result = await client.get(`/spendings/${spending_id}`);
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
@@ -77,7 +100,7 @@ export function registerSpendingTools(
       annotations: { title: "Create Spending", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (params: Record<string, unknown>) => {
-      const result = await client.post("/spending", params);
+      const result = await client.post("/spendings", params);
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
@@ -104,7 +127,7 @@ export function registerSpendingTools(
     },
     async (params: { spending_id: number; [key: string]: unknown }) => {
       const { spending_id, ...body } = params;
-      const result = await client.put(`/spending/${spending_id}`, body);
+      const result = await client.put(`/spendings/${spending_id}`, body);
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
@@ -123,9 +146,9 @@ export function registerSpendingTools(
       server,
       store,
       tool: "delete_spending",
-      describe: async ({ spending_id }) => `Költség törlése, visszavonhatatlan:\n${await namedLine(client, "Költség", `/spending/${spending_id}`, spending_id)}`,
+      describe: async ({ spending_id }) => `Költség törlése, visszavonhatatlan:\n${await namedLine(client, "Költség", `/spendings/${spending_id}`, spending_id)}`,
       run: async ({ spending_id }) => {
-        await client.delete(`/spending/${spending_id}`);
+        await client.delete(`/spendings/${spending_id}`);
         return { content: [{ type: "text" as const, text: `Költség ${spending_id} sikeresen törölve.` }] };
       },
     }),
