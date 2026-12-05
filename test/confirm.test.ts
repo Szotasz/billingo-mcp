@@ -216,6 +216,7 @@ const GUARDED: Array<[string, Record<string, unknown>]> = [
   ["delete_payment", { document_id: 9001 }],
   ["delete_partner", { partner_id: 501 }],
   ["delete_product", { product_id: 12 }],
+  ["update_spending", { spending_id: 13, total_gross: 1270, total_gross_huf: 1270, total_vat_amount: 270, total_vat_amount_huf: 270, fulfillment_date: "2026-11-25", category: "other", payment_method: "wire_transfer" }],
   ["delete_spending", { spending_id: 13 }],
   ["delete_bank_account", { bank_account_id: 14 }],
 ];

@@ -49,6 +49,9 @@ export const spendingSaveShape = {
   partner_id: z.number().optional().describe("Partner ID"),
 };
 
+/** SpendingSave's optional fields: a PUT that leaves one out clears it on the spending. */
+export const SPENDING_OPTIONAL_FIELDS = ["conversion_rate", "paid_at", "comment", "invoice_number", "invoice_date", "due_date", "partner_id"] as const;
+
 export function registerSpendingTools(
   server: McpServer,
   client: BillingoClient,
@@ -108,14 +111,27 @@ export function registerSpendingTools(
     "update_spending",
     {
       description: "Költség módosítása. A TELJES költséget küldi, nem csak a változó mezőket: előbb kérd le a get_spending eszközzel, és a változatlan mezőket is add meg.",
-      inputSchema: z.object({ spending_id: z.number().describe("A költség ID-ja"), ...spendingSaveShape }),
-      annotations: { title: "Update Spending", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      inputSchema: z.object({ spending_id: z.number().describe("A költség ID-ja"), ...spendingSaveShape, confirmation_id: confirmationIdSchema }),
+      annotations: { title: "Update Spending", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
-    async (params: { spending_id: number; [key: string]: unknown }) => {
-      const { spending_id, ...body } = params;
-      const result = await client.put(`/spendings/${spending_id}`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    },
+    withConfirmation<{ spending_id: number; [key: string]: unknown }>({
+      server,
+      store,
+      tool: "update_spending",
+      describe: async (args) => {
+        const unsent = SPENDING_OPTIONAL_FIELDS.filter((f) => args[f] === undefined);
+        return [
+          `Költség felülírása a megadott teljes rekorddal, visszavonhatatlan:`,
+          await namedLine(client, "Költség", `/spendings/${args.spending_id}`, args.spending_id),
+          unsent.length > 0 ? `Ezek a mezők nincsenek megadva, a költségen üresek lesznek: ${unsent.join(", ")}` : "Minden választható mező meg van adva.",
+        ].join("\n");
+      },
+      run: async (args) => {
+        const { spending_id, confirmation_id: _confirmation, ...body } = args;
+        const result = await client.put(`/spendings/${spending_id}`, body);
+        return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
+      },
+    }),
   );
 
   server.registerTool(
