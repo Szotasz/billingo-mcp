@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BillingoClient } from "../src/billingo-client.js";
 import { ConfirmationStore } from "../src/confirm.js";
 import {
-  registerSpendingTools, spendingListQuery, SPENDING_CATEGORIES, SPENDING_DATE_TYPES, SPENDING_PAYMENT_STATUSES,
+  registerSpendingTools, spendingListQuery, spendingSaveShape, SPENDING_CATEGORIES, SPENDING_DATE_TYPES, SPENDING_PAYMENT_STATUSES,
 } from "../src/tools/spending.js";
 
 // The spending tools against the Billingo API v3 definition (OpenAPI 3.0.14): the paths are /spendings and
@@ -99,4 +99,57 @@ test("list_spending takes the API's own values for the date type, the payment st
   for (const k of ["spending_date_from", "spending_date_to", "spending_date", "payment_status", "category", "q"]) {
     assert.ok(shape[k].safeParse(undefined).success, k);
   }
+});
+
+// components.schemas.SpendingSave, 3.0.14: the fifteen properties in the definition's order, and its required list.
+const SAVE_FIELDS = ["currency", "conversion_rate", "total_gross", "total_gross_huf", "total_vat_amount", "total_vat_amount_huf", "fulfillment_date", "paid_at", "category", "comment", "invoice_number", "invoice_date", "due_date", "payment_method", "partner_id"];
+const SAVE_REQUIRED = ["currency", "total_gross", "total_gross_huf", "total_vat_amount", "total_vat_amount_huf", "fulfillment_date", "category", "payment_method"];
+const SAVE_OK = { currency: "EUR", total_gross: 127, total_gross_huf: 50800, total_vat_amount: 27, total_vat_amount_huf: 10800, fulfillment_date: "2026-01-15", category: "overheads", payment_method: "wire_transfer" };
+
+test("create_spending and update_spending take the API's SpendingSave fields, nothing else", () => {
+  const { shapes } = rig();
+  assert.deepEqual(Object.keys(spendingSaveShape), SAVE_FIELDS);
+  assert.deepEqual(Object.keys(shapes.get("create_spending")!), SAVE_FIELDS);
+  assert.deepEqual(Object.keys(shapes.get("update_spending")!), ["spending_id", ...SAVE_FIELDS]);
+  for (const name of ["create_spending", "update_spending"]) {
+    assert.ok(!("items" in shapes.get(name)!), `${name}: no line items`);
+    assert.ok(!("spending_date" in shapes.get(name)!), `${name}: no spending_date`);
+  }
+});
+
+test("the required fields are the definition's, on create and on update (a full record, not a patch)", () => {
+  const { shapes } = rig();
+  const create = z.object(shapes.get("create_spending")!);
+  const update = z.object(shapes.get("update_spending")!);
+  assert.ok(create.safeParse(SAVE_OK).success);
+  assert.ok(update.safeParse({ spending_id: 7, ...SAVE_OK }).success);
+  for (const field of SAVE_REQUIRED) {
+    if (field === "currency") continue; // defaults to HUF, so it is always sent
+    const { [field]: _dropped, ...rest } = SAVE_OK as Record<string, unknown>;
+    assert.ok(!create.safeParse(rest).success, `create without ${field}`);
+    assert.ok(!update.safeParse({ spending_id: 7, ...rest }).success, `update without ${field}`);
+  }
+  assert.equal(create.parse({ ...SAVE_OK, currency: undefined }).currency, "HUF");
+  for (const field of SAVE_FIELDS.filter((f) => !SAVE_REQUIRED.includes(f))) {
+    assert.ok(shapes.get("create_spending")![field].safeParse(undefined).success, `${field} is optional`);
+  }
+  assert.ok(!create.safeParse({ ...SAVE_OK, category: "rezsi" }).success);
+  assert.ok(!create.safeParse({ ...SAVE_OK, payment_method: "artutalas" }).success);
+});
+
+test("the body that leaves is the record as given: POST for create, PUT without the id for update", async () => {
+  const bodies: Array<{ method: string; path: string; body: unknown }> = [];
+  const fetchImpl = (async (input: unknown, init?: RequestInit) => {
+    bodies.push({ method: init?.method ?? "GET", path: new URL(String(input)).pathname.replace(/^\/v3/, ""), body: JSON.parse(String(init?.body)) });
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const handlers = new Map<string, Handler>();
+  const server = { registerTool: (name: string, _c: unknown, handler: Handler) => { handlers.set(name, handler); } };
+  registerSpendingTools(server as never, new BillingoClient("test-key", fetchImpl), new ConfirmationStore());
+  await handlers.get("create_spending")!({ ...SAVE_OK });
+  await handlers.get("update_spending")!({ spending_id: 7, ...SAVE_OK });
+  assert.deepEqual(bodies, [
+    { method: "POST", path: "/spendings", body: SAVE_OK },
+    { method: "PUT", path: "/spendings/7", body: SAVE_OK },
+  ]);
 });

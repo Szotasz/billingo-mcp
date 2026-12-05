@@ -5,17 +5,6 @@ import type { BillingoClient } from "../billingo-client.js";
 import { ConfirmationStore, confirmationIdSchema, withConfirmation } from "../confirm.js";
 import { namedLine } from "../summaries.js";
 
-const SpendingItemSchema = z.object({
-  description: z.string().describe("Tétel leírása"),
-  net_unit_amount: z.number().describe("Nettó egységár"),
-  quantity: z.number().describe("Mennyiség"),
-  unit: z.string().default("db").describe("Mennyiségi egység"),
-  vat_amount: z.number().describe("ÁFA összeg"),
-  category: z.string().optional().describe("Kategória"),
-  gross_amount: z.number().optional().describe("Bruttó összeg"),
-  account_number: z.string().optional().describe("Főkönyvi szám"),
-});
-
 /** The date a spending's date filter reads (Billingo API v3, components.schemas.DateType). */
 export const SPENDING_DATE_TYPES = ["fulfillment_date", "due_date", "invoice_date"] as const;
 /** components.schemas.PaymentStatusSpending. */
@@ -37,6 +26,28 @@ export function spendingListQuery(params: Record<string, unknown>): Record<strin
   if (category) query.categories = String(category);
   return query;
 }
+
+/**
+ * The body of POST /spendings and PUT /spendings/{id} (components.schemas.SpendingSave): a spending is one record with
+ * its totals, it has no line items and no `spending_date`. The required fields are the definition's.
+ */
+export const spendingSaveShape = {
+  currency: z.string().default("HUF").describe("Pénznem (pl. HUF, EUR, USD)"),
+  conversion_rate: z.number().optional().describe("Árfolyam (HUF esetén 1)"),
+  total_gross: z.number().describe("Bruttó végösszeg a költség pénznemében"),
+  total_gross_huf: z.number().describe("Bruttó végösszeg forintban (HUF költségnél ugyanaz, mint a total_gross)"),
+  total_vat_amount: z.number().describe("ÁFA összege a költség pénznemében"),
+  total_vat_amount_huf: z.number().describe("ÁFA összege forintban (HUF költségnél ugyanaz, mint a total_vat_amount)"),
+  fulfillment_date: z.string().describe("Teljesítés dátuma (YYYY-MM-DD)"),
+  paid_at: z.string().optional().describe("Fizetés dátuma (YYYY-MM-DD)"),
+  category: z.enum(SPENDING_CATEGORIES).describe("Kategória"),
+  comment: z.string().optional().describe("Megjegyzés"),
+  invoice_number: z.string().optional().describe("Számlaszám"),
+  invoice_date: z.string().optional().describe("Számla kelte (YYYY-MM-DD)"),
+  due_date: z.string().optional().describe("Fizetési határidő (YYYY-MM-DD)"),
+  payment_method: paymentMethodSchema.describe("Fizetési mód"),
+  partner_id: z.number().optional().describe("Partner ID"),
+};
 
 export function registerSpendingTools(
   server: McpServer,
@@ -83,20 +94,8 @@ export function registerSpendingTools(
   server.registerTool(
     "create_spending",
     {
-      description: "Új költség rögzítése",
-      inputSchema: z.object({
-        partner_id: z.number().optional().describe("Partner ID"),
-        spending_date: z.string().describe("Költség dátuma (YYYY-MM-DD)"),
-        due_date: z.string().describe("Fizetési határidő (YYYY-MM-DD)"),
-        paid_at: z.string().optional().describe("Fizetés dátuma (YYYY-MM-DD)"),
-        currency: z.string().default("HUF").describe("Pénznem"),
-        conversion_rate: z.number().optional().describe("Árfolyam"),
-        category: z.string().optional().describe("Kategória"),
-        comment: z.string().optional().describe("Megjegyzés"),
-        invoice_number: z.string().optional().describe("Számlaszám"),
-        payment_method: paymentMethodSchema.describe("Fizetési mód"),
-        items: z.array(SpendingItemSchema).describe("Tételek"),
-      }),
+      description: "Új költség rögzítése. Egy költség egy rekord a végösszegeivel: tételei nincsenek.",
+      inputSchema: z.object(spendingSaveShape),
       annotations: { title: "Create Spending", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (params: Record<string, unknown>) => {
@@ -108,21 +107,8 @@ export function registerSpendingTools(
   server.registerTool(
     "update_spending",
     {
-      description: "Költség módosítása",
-      inputSchema: z.object({
-        spending_id: z.number().describe("A költség ID-ja"),
-        partner_id: z.number().optional().describe("Partner ID"),
-        spending_date: z.string().optional().describe("Költség dátuma (YYYY-MM-DD)"),
-        due_date: z.string().optional().describe("Fizetési határidő (YYYY-MM-DD)"),
-        paid_at: z.string().optional().describe("Fizetés dátuma (YYYY-MM-DD)"),
-        currency: z.string().optional().describe("Pénznem"),
-        conversion_rate: z.number().optional().describe("Árfolyam"),
-        category: z.string().optional().describe("Kategória"),
-        comment: z.string().optional().describe("Megjegyzés"),
-        invoice_number: z.string().optional().describe("Számlaszám"),
-        payment_method: paymentMethodSchema.optional().describe("Fizetési mód"),
-        items: z.array(SpendingItemSchema).optional().describe("Tételek"),
-      }),
+      description: "Költség módosítása. A TELJES költséget küldi, nem csak a változó mezőket: előbb kérd le a get_spending eszközzel, és a változatlan mezőket is add meg.",
+      inputSchema: z.object({ spending_id: z.number().describe("A költség ID-ja"), ...spendingSaveShape }),
       annotations: { title: "Update Spending", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params: { spending_id: number; [key: string]: unknown }) => {
