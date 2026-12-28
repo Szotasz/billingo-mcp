@@ -4,6 +4,7 @@ import type { BillingoClient } from "../billingo-client.js";
 import { ConfirmationStore, confirmationIdSchema, withConfirmation } from "../confirm.js";
 import { namedLine } from "../summaries.js";
 import { partnerTaxTypeSchema } from "./partner-tax-types.js";
+import { partnerUpdateBody } from "./partner-update.js";
 import { paymentMethodSchema } from "./payment-methods.js";
 
 const AddressSchema = z.object({
@@ -89,11 +90,14 @@ export function registerPartnerTools(
   server.registerTool(
     "update_partner",
     {
-      description: "Partner adatainak módosítása",
+      description: "Partner adatainak módosítása. Elég azt megadni, ami változik: az eszköz előbb beolvassa a partnert, és a meg nem adott mezőket változatlanul küldi vissza. Mezőt üres értékkel (\"\" vagy []) lehet kiüríteni.",
       inputSchema: z.object({
         partner_id: z.number().describe("A partner ID-ja"),
         name: z.string().optional().describe("Partner neve"),
-        address: AddressSchema.optional().describe("Partner címe"),
+        // No default country here: it would make a foreign partner's address a Hungarian one.
+        address: AddressSchema.extend({
+          country_code: z.string().optional().describe("Országkód (ISO 3166-1 alpha-2); ha nincs megadva, a partner mostani országa marad"),
+        }).optional().describe("Partner címe"),
         emails: z.array(z.string()).optional().describe("E-mail címek"),
         taxcode: z.string().optional().describe("Adószám"),
         iban: z.string().optional().describe("IBAN bankszámlaszám"),
@@ -107,7 +111,8 @@ export function registerPartnerTools(
     },
     async (params: { partner_id: number; [key: string]: unknown }) => {
       const { partner_id, ...body } = params;
-      const result = await client.put(`/partners/${partner_id}`, body);
+      const current = await client.get(`/partners/${partner_id}`);
+      const result = await client.put(`/partners/${partner_id}`, partnerUpdateBody(partner_id, current, body));
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

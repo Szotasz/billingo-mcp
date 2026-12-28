@@ -26,10 +26,12 @@ A foreign company is `FOREIGN` even when it has an EU VAT number; Billingo repor
 ## The Hungarian tax number
 
 - It has 11 digits in three parts: 8 + 1 + 2, written with hyphens (törzsszám, ÁFA-kód, megyekód).
-- Verify it with `check_tax_number` (the 8-digit base number) before using it; it returns the registered name and address, which should match the customer.
+- Verify it with `check_tax_number` (the full number; the first 8 digits alone are refused) before using it; it returns the registered name and address, which should match the customer.
 - Never use a shortened or partly typed number (for example one copied from a form field that cut it off). Ask for the full number or take it from the customer's own documents.
 
 ## After creating or updating
+
+`update_partner` needs only what changes; the partner's other fields stay as they are. An empty value clears a field.
 
 Read the partner back with `get_partner` and check that `tax_type` and `taxcode` are what you set. An empty value in the response is the stored state, not a pending one.
 
