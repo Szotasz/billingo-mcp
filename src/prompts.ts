@@ -28,7 +28,7 @@ export function registerPrompts(server: McpServer) {
     {
       description: "Verify a Hungarian tax number via NAV",
       argsSchema: z.object({
-        taxNumber: z.string().describe("8-digit Hungarian tax number"),
+        taxNumber: z.string().describe("Full Hungarian tax number, 11 digits (e.g. 12345678-1-42)"),
       }),
     },
     ({ taxNumber }) => ({

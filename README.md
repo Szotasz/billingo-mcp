@@ -47,6 +47,12 @@ The tools that cannot be undone or that reach someone outside ask for a confirma
 
 Read-only tools and creating a draft are not affected.
 
+## Updating a partner
+
+`update_partner` needs only the fields that change. Billingo's own update replaces the whole partner, so the tool reads the partner first and sends its other fields back as they were. An empty value (`""` or `[]`) clears a field.
+
+**Version 2.0.0 and earlier** sent only the given fields, and Billingo cleared the ones that were left out: e-mail addresses, phone, bank account, ledger number, billing settings, internal comment. If you updated partners with an earlier version, check these fields on them.
+
 ## Skills
 
 The server ships four billing guides with the tools, as MCP skills (the skills extension, SDK v2.4+), so a client that supports skills can load the rules when they are needed:
@@ -117,7 +123,7 @@ Once configured, you can ask your AI assistant:
 - "List my invoices from last month"
 - "Create an invoice for partner X with 2 items"
 - "Download invoice #123 as PDF"
-- "Check the tax number 12345678"
+- "Check the tax number 12345678-1-42"
 - "What is today's EUR/HUF exchange rate?"
 - "Show me unpaid invoices"
 - "Send invoice #456 to client@example.com"
@@ -166,6 +172,12 @@ A visszavonhatatlan és a kifelé ható eszközök írás előtt megerősítést
   Ez az út fék, nem zár: az azonosítót maga a modell kapja meg, tehát azon múlik, hogy a modell megmutatja-e az összefoglalót a felhasználónak, és megvárja-e a válaszát. A felhasználót közvetlenül csak az elicitation kérdezi meg.
 
 Az olvasó eszközöket és a piszkozat létrehozását ez nem érinti.
+
+## Partner módosítása
+
+Az `update_partner` eszköznek elég a változó mezőket megadni. A Billingo a módosításkor a teljes partnert lecseréli, ezért az eszköz előbb beolvassa a partnert, és a többi mezőjét változatlanul küldi vissza. Üres érték (`""` vagy `[]`) kiüríti a mezőt.
+
+**A 2.0.0 és a korábbi verziók** csak a megadott mezőket küldték el, és a Billingo a kihagyottakat kiürítette: e-mail-címek, telefon, bankszámla, főkönyvi szám, számlázási beállítások, belső megjegyzés. Ha korábbi verzióval módosítottál partnert, nézd át rajta ezeket a mezőket.
 
 ## Skillek
 
@@ -237,7 +249,7 @@ A beállítás után az AI asszisztensnek mondhatod:
 - "Listázd az elmúlt havi számláimat"
 - "Készíts egy számlát X partnernek 2 tétellel"
 - "Töltsd le a 123-as számlát PDF-ben"
-- "Ellenőrizd a 12345678 adószámot"
+- "Ellenőrizd a 12345678-1-42 adószámot"
 - "Mi a mai EUR/HUF árfolyam?"
 - "Mutasd a kifizetetlen számlákat"
 - "Küldd el a 456-os számlát a ugyfel@pelda.hu címre"
