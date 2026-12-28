@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { BillingoClient } from "../billingo-client.js";
 import { ConfirmationStore, confirmationIdSchema, withConfirmation } from "../confirm.js";
 import { namedLine } from "../summaries.js";
+import { productUpdateBody, withProductPrice } from "./product-price.js";
 
 export function registerProductTools(
   server: McpServer,
@@ -45,7 +46,7 @@ export function registerProductTools(
     "create_product",
     {
       description: "Új termék/szolgáltatás létrehozása",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         name: z.string().describe("Termék neve"),
         comment: z.string().optional().describe("Megjegyzés"),
         currency: z.string().default("HUF").describe("Pénznem"),
@@ -60,7 +61,7 @@ export function registerProductTools(
       annotations: { title: "Create Product", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (params: Record<string, unknown>) => {
-      const result = await client.post("/products", params);
+      const result = await client.post("/products", withProductPrice(params));
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
@@ -68,15 +69,15 @@ export function registerProductTools(
   server.registerTool(
     "update_product",
     {
-      description: "Termék adatainak módosítása",
-      inputSchema: z.object({
+      description: "Termék adatainak módosítása. Elég azt megadni, ami változik: az eszköz előbb beolvassa a terméket, és a meg nem adott mezőket változatlanul küldi vissza. Új áfakulcsnál, ha nincs új ár, a nettó ár marad. Mezőt üres értékkel (\"\") lehet kiüríteni.",
+      inputSchema: z.strictObject({
         product_id: z.number().describe("A termék ID-ja"),
         name: z.string().optional().describe("Termék neve"),
         comment: z.string().optional().describe("Megjegyzés"),
         currency: z.string().optional().describe("Pénznem"),
         vat: z.string().optional().describe("ÁFA kulcs"),
         unit_price: z.number().optional().describe("Egységár"),
-        unit_price_type: z.enum(["gross", "net"]).optional().describe("Ár típusa"),
+        unit_price_type: z.enum(["gross", "net"]).optional().describe("Az új egységár típusa (nettó vagy bruttó); ha nincs megadva, nettó"),
         unit: z.string().optional().describe("Mennyiségi egység"),
         general_ledger_number: z.string().optional().describe("Főkönyvi szám"),
         general_ledger_taxcode: z.string().optional().describe("Főkönyvi adókód"),
@@ -86,7 +87,8 @@ export function registerProductTools(
     },
     async (params: { product_id: number; [key: string]: unknown }) => {
       const { product_id, ...body } = params;
-      const result = await client.put(`/products/${product_id}`, body);
+      const current = await client.get(`/products/${product_id}`);
+      const result = await client.put(`/products/${product_id}`, productUpdateBody(product_id, current, body));
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

@@ -53,6 +53,12 @@ Read-only tools and creating a draft are not affected.
 
 **Version 2.0.0 and earlier** sent only the given fields, and Billingo cleared the ones that were left out: e-mail addresses, phone, bank account, ledger number, billing settings, internal comment. If you updated partners with an earlier version, check these fields on them.
 
+## Product prices
+
+Billingo takes either a net or a gross price for a product, never both. `create_product` and `update_product` send `unit_price` as the one that `unit_price_type` says (`net` when it is left out). `update_product` needs only the fields that change: it reads the product first and sends the rest back. If only the VAT rate changes, the net price stays.
+
+**Version 2.0.0 and earlier** sent `unit_price` in a field that products do not have, and Billingo refuses such a call.
+
 ## Skills
 
 The server ships four billing guides with the tools, as MCP skills (the skills extension, SDK v2.4+), so a client that supports skills can load the rules when they are needed:
@@ -178,6 +184,12 @@ Az olvasó eszközöket és a piszkozat létrehozását ez nem érinti.
 Az `update_partner` eszköznek elég a változó mezőket megadni. A Billingo a módosításkor a teljes partnert lecseréli, ezért az eszköz előbb beolvassa a partnert, és a többi mezőjét változatlanul küldi vissza. Üres érték (`""` vagy `[]`) kiüríti a mezőt.
 
 **A 2.0.0 és a korábbi verziók** csak a megadott mezőket küldték el, és a Billingo a kihagyottakat kiürítette: e-mail-címek, telefon, bankszámla, főkönyvi szám, számlázási beállítások, belső megjegyzés. Ha korábbi verzióval módosítottál partnert, nézd át rajta ezeket a mezőket.
+
+## Termékek ára
+
+A Billingo egy terméknél vagy nettó, vagy bruttó árat fogad el, a kettőt együtt nem. A `create_product` és az `update_product` a `unit_price` értéket olyan árként küldi, amilyet a `unit_price_type` mond (ha nincs megadva, nettó). Az `update_product` eszköznek elég a változó mezőket megadni: előbb beolvassa a terméket, és a többi mezőjét visszaküldi. Ha csak az áfakulcs változik, a nettó ár marad.
+
+**A 2.0.0 és a korábbi verziók** a `unit_price` értéket olyan mezőben küldték, amely a termékeknél nem létezik, és a Billingo az ilyen hívást visszautasítja.
 
 ## Skillek
 

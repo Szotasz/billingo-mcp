@@ -10,7 +10,7 @@ export const PARTNER_FIELDS = [
   "custom_billing_settings", "group_member_tax_number", "giro_settings", "partner_shipping", "internal_comment", "partner_show_type",
 ] as const;
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -25,15 +25,18 @@ function withoutEmpty(value: unknown): unknown {
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
+/** Whether the answer is the record with this id. */
+export function isRecordOf(id: number, answer: unknown): answer is Fields {
+  return isRecord(answer) && answer.id === id;
+}
+
 /**
- * The body of PUT /partners/{id}: what the partner has now, with the given values over it. An empty value that
- * the caller gives ("" or []) is sent: that is how a field is cleared. An answer that is not this partner would
- * clear everything, so it stops here.
+ * What the record has now in these fields, with the given values over it. An empty value that the caller gives
+ * ("" or []) is sent: that is how a field is cleared.
  */
-export function partnerUpdateBody(partnerId: number, current: unknown, given: Fields): Fields {
-  if (!isRecord(current) || current.id !== partnerId) throw new Error("A partner nem olvasható a Billingóból, a módosítás nem ment el.");
+export function fillFromRecord(fields: readonly string[], current: Fields, given: Fields): Fields {
   const body: Fields = {};
-  for (const field of PARTNER_FIELDS) {
+  for (const field of fields) {
     const value = withoutEmpty(current[field]);
     if (value !== undefined) body[field] = value;
   }
@@ -42,6 +45,13 @@ export function partnerUpdateBody(partnerId: number, current: unknown, given: Fi
     const old = body[field];
     body[field] = isRecord(value) && isRecord(old) ? { ...old, ...value } : value;
   }
+  return body;
+}
+
+/** The body of PUT /partners/{id}. An answer that is not this partner would clear everything, so it stops here. */
+export function partnerUpdateBody(partnerId: number, current: unknown, given: Fields): Fields {
+  if (!isRecordOf(partnerId, current)) throw new Error("A partner nem olvasható a Billingóból, a módosítás nem ment el.");
+  const body = fillFromRecord(PARTNER_FIELDS, current, given);
   // A tax number and "has none" exclude each other: what the caller says now drops the old other one.
   if (given.taxcode && given.tax_type === undefined && body.tax_type === "NO_TAX_NUMBER") delete body.tax_type;
   if (given.tax_type === "NO_TAX_NUMBER" && given.taxcode === undefined) delete body.taxcode;
